@@ -245,11 +245,7 @@ jobs:
                 camera.imageCaptureFlashMode = if (on) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
                 it.text = if (on) "⚡" else "⚡̸"
               }, Gravity.LEFT, 8)
-              addTop(label("◎", 28f) {
-                faceLock = !faceLock
-                overlay.face = null
-                toast(if (faceLock) "Kunci wajah aktif" else "Kunci wajah mati")
-              }, Gravity.LEFT, 64)
+              addTop(label("◎", 28f) { toggleFace() }, Gravity.LEFT, 64)
               addTop(label("AI", 20f) { pick.launch("image/*") }, Gravity.RIGHT, 0)
               addTop(label("⌄", 24f) { exposureMenu(it) }.apply { background = circle(Color.DKGRAY) }, Gravity.CENTER_HORIZONTAL, 0)
 
@@ -257,16 +253,27 @@ jobs:
               view.addView(preview)
               view.addView(overlay)
               val zooms = LinearLayout(this)
-              listOf(1f, 2f).forEach { z ->
-                val t = label(if (z == 1f) "1x" else "2", 16f) { setZoom(z) }
+              listOf("1x" to 1f, "2" to 2f, "50mm" to 1.85f, "88mm" to 3.26f).forEach { (name, z) ->
+                val t = label(name, 12f) { setZoom(z) }
+                t.tag = z
                 t.background = circle(Color.argb(120, 0, 0, 0))
                 zoomViews.add(t)
-                zooms.addView(t, LinearLayout.LayoutParams(dp(36), dp(36)).apply { setMargins(dp(4), 0, dp(4), 0) })
+                zooms.addView(t, LinearLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(3), 0, dp(3), 0) })
               }
               view.addView(zooms, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(10) })
-              val fx = label("✦", 20f) { look = (look + 1) % looks.size; toast(looks[look]) }
+              val fx = label("✦", 20f) { nextLook() }
               fx.background = circle(Color.argb(120, 0, 0, 0))
               view.addView(fx, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.BOTTOM or Gravity.RIGHT).apply { setMargins(0, 0, dp(20), dp(10)) })
+
+              val tools = LinearLayout(this)
+              faceButton = label("Wajah: ON", 13f) { toggleFace() }
+              lookButton = label(looks[look], 13f) { nextLook() }
+              listOf(faceButton, lookButton, label("EV -", 13f) { stepExposure(-1) }, label("EV +", 13f) { stepExposure(1) },
+                label("BURST 5", 13f) { if (mode >= 2) shoot(5) else toast("Pilih mode Foto dulu") }).forEach {
+                it.background = circle(Color.argb(120, 0, 0, 0)).apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(18).toFloat() }
+                tools.addView(it, LinearLayout.LayoutParams(0, dp(36), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+              }
+              view.addView(tools, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(10) })
 
               val strip = LinearLayout(this)
               modes.forEachIndexed { i, name ->
@@ -347,7 +354,7 @@ jobs:
 
             private fun setZoom(z: Float) {
               camera.setZoomRatio(z.coerceAtMost(camera.zoomState.value?.maxZoomRatio ?: z))
-              zoomViews.forEachIndexed { n, t -> t.setTextColor(if (n + 1f == z) blue else Color.WHITE) }
+              zoomViews.forEach { it.setTextColor(if (it.tag == z) blue else Color.WHITE) }
             }
 
             private fun exposureMenu(anchor: View) {
@@ -359,6 +366,28 @@ jobs:
                 true
               }
               menu.show()
+            }
+
+            private lateinit var faceButton: TextView
+            private lateinit var lookButton: TextView
+
+            private fun toggleFace() {
+              faceLock = !faceLock
+              overlay.face = null
+              faceButton.text = if (faceLock) "Wajah: ON" else "Wajah: OFF"
+            }
+
+            private fun nextLook() {
+              look = (look + 1) % looks.size
+              lookButton.text = looks[look]
+            }
+
+            private fun stepExposure(step: Int) {
+              val state = camera.cameraInfo?.exposureState ?: return
+              val range = state.exposureCompensationRange
+              val ev = (state.exposureCompensationIndex + step).coerceIn(range.lower, range.upper)
+              camera.cameraControl?.setExposureCompensationIndex(ev)
+              toast("EV $ev")
             }
 
             private fun press() {
